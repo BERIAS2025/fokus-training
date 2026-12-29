@@ -16,6 +16,8 @@ export function boardCycle(R, opts) {
   let board = null;   // { entries, timer, fades, born, extras }
   let lastHit = 0;
   let ending = false;
+  let boardsDone = 0;
+  const maxBoards = R.cap('maxBoards');
 
   function clear() {
     if (!board) return;
@@ -28,7 +30,7 @@ export function boardCycle(R, opts) {
 
   function next() {
     clear();
-    if (R.timeUp) return R.end();
+    if (R.timeUp || (maxBoards && boardsDone >= maxBoards)) return R.end();
     const built = opts.build();
     board = { entries: [], timer: null, fades: [], born: R.t, extras: built.extras || [] };
     board.extras.forEach(x => R.field.appendChild(x));
@@ -70,6 +72,7 @@ export function boardCycle(R, opts) {
     entry.el.classList.add('found');
     if (opts.onHit) opts.onHit(entry, board);
     if (remaining().length === 0) {
+      boardsDone++;
       R.cancel(board.timer);
       board.timer = R.after(900, next);
     }
@@ -79,6 +82,7 @@ export function boardCycle(R, opts) {
 
   function expire() {
     remaining().forEach(e => { if (e.tg) R.miss(e.tg); });
+    boardsDone++;
     next();
   }
 

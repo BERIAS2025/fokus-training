@@ -10,10 +10,11 @@ export default function blick(R) {
   let endAfter = false;
   let lastStartY = null;
   let trialNum = 0;
+  const maxTrials = R.cap('maxTrials');
 
   function newTrial() {
     if (trial) trial.els.forEach(e => e.remove());
-    if (R.timeUp || endAfter) return R.end();
+    if (R.timeUp || endAfter || (maxTrials && trialNum >= maxTrials)) return R.end();
     const b = bounds();
     const side = focusSide();
     const toLeft = side === 'left' ? true : side === 'right' ? false : (trialNum % 2 === 0);

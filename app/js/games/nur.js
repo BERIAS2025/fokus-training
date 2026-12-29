@@ -15,7 +15,8 @@ const SETS = {
 
 export default function nur(R) {
   let box = null, kind = 'star', cur = null, count = 0, sinceSwitch = 0;
-  let nL = 0, nR = 0, lastSide = null;
+  let nL = 0, nR = 0, lastSide = null, targetsDone = 0;
+  const maxTargets = R.cap('maxTargets');
 
   function setTarget(k, changed) {
     kind = k;
@@ -44,7 +45,7 @@ export default function nur(R) {
   }
 
   function next() {
-    if (R.timeUp) return R.end();
+    if (R.timeUp || (maxTargets && targetsDone >= maxTargets)) return R.end();
     const every = R.p('switchEvery');
     if (every && sinceSwitch >= every) {
       sinceSwitch = 0;
@@ -86,6 +87,7 @@ export default function nur(R) {
       if (item.done) { R.repeat(); return; }
       if (item.isTarget) {
         item.done = true;
+        targetsDone++;
         R.hit(item.tg);
         hitSound();
         el.style.background = '';
@@ -97,7 +99,7 @@ export default function nur(R) {
       }
     });
     item.timer = R.after(R.p('showMs') * R.slow, () => {
-      if (item.isTarget && !item.done) { R.miss(item.tg); R.error(); }
+      if (item.isTarget && !item.done) { targetsDone++; R.miss(item.tg); R.error(); }
       item.done = true;
       leave(item);
     });
