@@ -1,6 +1,6 @@
 // Bühne, Navigation und kleine Helfer
 import { ICON } from './icons.js';
-import { state } from './state.js';
+import { state, focusSide, anchorActive } from './state.js';
 
 const screens = {};
 let current = null;
@@ -28,8 +28,13 @@ export const currentScreen = () => current;
 
 export function applyTheme() {
   const s = state.settings;
+  const side = focusSide();
+  const w = anchorActive() ? s.anchorW : 0;
   document.documentElement.dataset.theme = s.theme;
-  document.documentElement.style.setProperty('--anchor-w', (s.anchorOn ? s.anchorW : 0) + 'px');
+  document.documentElement.dataset.focusSide = side;
+  document.documentElement.style.setProperty('--anchor-w', s.anchorW + 'px');
+  document.documentElement.style.setProperty('--anchor-l', (side === 'left' ? w : 0) + 'px');
+  document.documentElement.style.setProperty('--anchor-r', (side === 'right' ? w : 0) + 'px');
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.theme === 'dark' ? '#1A1D24' : '#F3F0E9');
 }
 
@@ -46,7 +51,11 @@ export function toStage(e) {
   return { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s };
 }
 
-export const anchorHTML = () => state.settings.anchorOn ? `<div class="anchor">${ICON.anchorArrow()}</div>` : '';
+export const anchorHTML = () => {
+  if (!anchorActive()) return '';
+  const side = focusSide();
+  return `<div class="anchor ${side}">${ICON.anchorArrow(side)}</div>`;
+};
 
 export function homeHTML() {
   return `<div class="home-slot"><button class="btn-home btn" data-act="home" aria-label="Start">${ICON.home(56)}</button></div>`;

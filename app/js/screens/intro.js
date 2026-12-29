@@ -1,7 +1,7 @@
-// Kurze Erklärung vor jedem Spiel: Beispiel-Bild links, ein bis zwei Sätze auf Deutsch, vorgelesen
+// Kurze Erklärung vor jedem Spiel: Beispiel-Bild, ein bis zwei Sätze auf Deutsch, vorgelesen
 import { register, go, onAct, anchorHTML } from '../ui.js';
 import { ICON, gameIcon, shape } from '../icons.js';
-import { gameName, lv } from '../state.js';
+import { gameName, lv, focusSide } from '../state.js';
 import { pick } from '../games/common.js';
 import { say } from '../audio.js';
 
@@ -15,21 +15,42 @@ export function chooseTarget(game, level) {
   return null;
 }
 
+function blickSVG(side) {
+  if (side === 'right') {
+    return `<svg width="320" height="210" viewBox="0 0 320 210">
+      <circle cx="50" cy="100" r="34" fill="currentColor"/>
+      ${[110, 140, 170].map(x => `<circle cx="${x}" cy="100" r="5" fill="var(--path-dot)"/>`).join('')}
+      <circle cx="250" cy="100" r="58" fill="none" stroke="var(--blue)" stroke-width="6" stroke-dasharray="14 10"/>
+      <path d="M90 178 H170 M154 164 L170 178 L154 192" stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  }
+  if (side === 'none') {
+    return `<svg width="320" height="210" viewBox="0 0 320 210">
+      <circle cx="70" cy="100" r="58" fill="none" stroke="var(--blue)" stroke-width="6" stroke-dasharray="14 10"/>
+      ${[150, 180, 210].map(x => `<circle cx="${x}" cy="100" r="5" fill="var(--path-dot)"/>`).join('')}
+      <circle cx="270" cy="100" r="34" fill="currentColor"/>
+      <path d="M110 178 H210 M126 164 L110 178 L126 192 M194 164 L210 178 L194 192" stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  }
+  return `<svg width="320" height="210" viewBox="0 0 320 210">
+    <circle cx="70" cy="100" r="58" fill="none" stroke="var(--blue)" stroke-width="6" stroke-dasharray="14 10"/>
+    ${[150, 180, 210].map(x => `<circle cx="${x}" cy="100" r="5" fill="var(--path-dot)"/>`).join('')}
+    <circle cx="270" cy="100" r="34" fill="currentColor"/>
+    <path d="M230 178 H150 M166 164 L150 178 L166 192" stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
 function content(game, level, target) {
+  const side = focusSide();
   const card = inner => `<div style="width:380px;height:380px;border-radius:48px;background:var(--surface);border:3px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none;position:relative;color:var(--ink)">${inner}</div>`;
   switch (game) {
     case 'sterne': return {
       pic: card(shape('star', 200)),
-      text: ['Tippe alle Sterne an.', 'Fang links an.']
+      text: ['Tippe alle Sterne an.', side === 'right' ? 'Fang rechts an.' : side === 'none' ? 'Schau über das ganze Bild.' : 'Fang links an.']
     };
     case 'blick': return {
-      pic: card(`<svg width="320" height="210" viewBox="0 0 320 210">
-        <circle cx="70" cy="100" r="58" fill="none" stroke="var(--blue)" stroke-width="6" stroke-dasharray="14 10"/>
-        ${[150, 180, 210].map(x => `<circle cx="${x}" cy="100" r="5" fill="var(--path-dot)"/>`).join('')}
-        <circle cx="270" cy="100" r="34" fill="currentColor"/>
-        <path d="M230 178 H150 M166 164 L150 178 L166 192" stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>`),
-      text: ['Folge dem schwarzen Punkt mit den Augen.', 'Wenn er im Ring links angekommen ist, tippe ihn an.']
+      pic: card(blickSVG(side)),
+      text: ['Folge dem Punkt mit den Augen.', side === 'right' ? 'Wenn er im Ring rechts angekommen ist, tippe ihn an.' : side === 'none' ? 'Wenn er im Ring angekommen ist, tippe ihn an.' : 'Wenn er im Ring links angekommen ist, tippe ihn an.']
     };
     case 'finden': return {
       pic: card(`<div style="display:flex;flex-direction:column;align-items:center;gap:22px">
@@ -73,13 +94,18 @@ register('intro', (el, { game, level, target }) => {
           <button style="align-self:flex-start;margin-top:8px;color:var(--ink)" data-act="speak" aria-label="Vorlesen">${ICON.speaker(56)}</button>
         </div>
       </div>
-      <button class="btn btn-primary btn-pill" style="width:340px" data-act="go">${ICON.play(40)}<span>Los</span></button>
+      <div style="display:flex;gap:48px;align-items:center">
+        <button class="btn btn-secondary btn-pill" style="width:280px" data-act="home" aria-label="Start">${ICON.home(44)}<span>Start</span></button>
+        <button class="btn btn-primary btn-pill" style="width:340px" data-act="go">${ICON.play(40)}<span>Los</span></button>
+      </div>
     </div>`;
   const read = () => say(c.text.join(' '));
   const t = setTimeout(read, 400);
+  const stopVoice = () => { if (window.speechSynthesis) window.speechSynthesis.cancel(); };
   const off = onAct(el, {
     speak: read,
-    go: () => { if (window.speechSynthesis) window.speechSynthesis.cancel(); go('game', { game, level, target }); }
+    home: () => { stopVoice(); go('start'); },
+    go: () => { stopVoice(); go('game', { game, level, target }); }
   });
-  return () => { off(); clearTimeout(t); };
+  return () => { off(); clearTimeout(t); stopVoice(); };
 });

@@ -27,7 +27,7 @@ export default function finden(R) {
       const b = bounds();
       let cells;
       if (n <= 16) {
-        cells = scatter(n, size * 0.6, size * 1.5 + 20, Math.ceil(n * 0.55), { y0: 170, y1: 770 });
+        cells = scatter(n, size * 0.6, size * 1.5 + 20, leftCount('finden-cells', n, 0.55), { y0: 170, y1: 770 });
       } else {
         const cols = Math.ceil(Math.sqrt(n * 1.9)), rows = Math.ceil(n / cols) + 1;
         cells = grid(cols, rows, 0.22, { y0: 170, y1: 770, r: size / 2 });
@@ -35,8 +35,9 @@ export default function finden(R) {
       cells = shuffle(cells);
       const left = cells.filter(c => c.x < b.mid), right = cells.filter(c => c.x >= b.mid);
       const tl = Math.min(nl, left.length), tr = Math.min(nT - tl, right.length);
-      const targets = [...left.slice(0, tl), ...right.slice(0, tr)];
-      const rest = [...left.slice(tl), ...right.slice(tr)];
+      const targets = [...left.slice(0, tl), ...right.slice(0, tr), ...left.slice(tl), ...right.slice(tr)].slice(0, nT);
+      const used = new Set(targets);
+      const rest = cells.filter(c => !used.has(c));
       const distract = shuffle(rest).slice(0, nD);
       total = targets.length; found = 0;
       const dKinds = SETS[kind][sim];

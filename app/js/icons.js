@@ -47,7 +47,9 @@ export function gameIcon(id, size) {
 // UI-Symbole
 export const ICON = {
   play: (s = 64) => `<svg width="${s}" height="${s * 72 / 64}" viewBox="0 0 64 72"><path d="M6 4 L60 36 L6 68 Z" fill="currentColor"/></svg>`,
-  anchorArrow: () => `<svg width="44" height="64" viewBox="0 0 44 64" class="nudge"><path d="M6 4 L40 32 L6 60 Z" fill="currentColor"/></svg>`,
+  anchorArrow: (side = 'left') => side === 'right'
+    ? `<svg width="44" height="64" viewBox="0 0 44 64" class="nudge-r"><path d="M38 4 L4 32 L38 60 Z" fill="currentColor"/></svg>`
+    : `<svg width="44" height="64" viewBox="0 0 44 64" class="nudge"><path d="M6 4 L40 32 L6 60 Z" fill="currentColor"/></svg>`,
   sun: (s = 40) => `<svg width="${s}" height="${s}" viewBox="0 0 40 40"><circle cx="20" cy="20" r="8" fill="currentColor"/><g stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M20 2v5M20 33v5M2 20h5M33 20h5M7 7l3.5 3.5M29.5 29.5L33 33M33 7l-3.5 3.5M10.5 29.5L7 33"/></g></svg>`,
   moon: (s = 36) => `<svg width="${s}" height="${s}" viewBox="0 0 36 36"><path d="M24 4a15 15 0 1 0 8 23A12 12 0 0 1 24 4z" fill="currentColor"/></svg>`,
   gear: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><circle cx="16" cy="16" r="5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4"/></svg>`,
@@ -70,8 +72,17 @@ export const ICON = {
   minus: (s = 40) => `<svg width="${s}" height="${s}" viewBox="0 0 40 40"><path d="M6 20h28" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></svg>`,
   download: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4v16M9 13l7 7 7-7M5 27h22"/></svg>`,
   print: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M9 11V4h14v7"/><rect x="4" y="11" width="24" height="12" rx="2"/><path d="M9 19h14v9H9z" fill="var(--surface)"/></svg>`,
-  anchor: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><rect x="2" y="3" width="9" height="26" rx="2" fill="var(--orange)"/><path d="M15 10l8 6-8 6z" fill="currentColor"/></svg>`,
-  leftHelp: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 100 100" fill="currentColor"><polygon points="30,10 38,32 60,32 42,46 49,68 30,55 11,68 18,46 0,32 22,32"/><polygon points="78,44 82,56 95,56 85,64 88,76 78,69 68,76 71,64 61,56 74,56" opacity=".55"/></svg>`,
+  anchor: (s = 32, side = 'left') => side === 'right'
+    ? `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><rect x="21" y="3" width="9" height="26" rx="2" fill="var(--orange)"/><path d="M17 10l-8 6 8 6z" fill="currentColor"/></svg>`
+    : `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><rect x="2" y="3" width="9" height="26" rx="2" fill="var(--orange)"/><path d="M15 10l8 6-8 6z" fill="currentColor"/></svg>`,
+  focusMode: (side = 'left', s = 30) => side === 'left'
+    ? `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3" y="5" width="9" height="22" rx="2" fill="var(--orange)"/></svg>`
+    : side === 'right'
+      ? `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="20" y="5" width="9" height="22" rx="2" fill="var(--orange)"/></svg>`
+      : `<svg width="${s}" height="${s}" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg>`,
+  leftHelp: (s = 32, side = 'left') => side === 'right'
+    ? `<svg width="${s}" height="${s}" viewBox="0 0 100 100" fill="currentColor"><polygon points="22,44 26,56 39,56 29,64 32,76 22,69 12,76 15,64 5,56 18,56" opacity=".55"/><polygon points="70,10 78,32 100,32 82,46 89,68 70,55 51,68 58,46 40,32 62,32"/></svg>`
+    : `<svg width="${s}" height="${s}" viewBox="0 0 100 100" fill="currentColor"><polygon points="30,10 38,32 60,32 42,46 49,68 30,55 11,68 18,46 0,32 22,32"/><polygon points="78,44 82,56 95,56 85,64 88,76 78,69 68,76 71,64 61,56 74,56" opacity=".55"/></svg>`,
   clock: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="16" cy="16" r="12"/><path d="M16 9v7l5 3"/></svg>`,
   hourglass: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M8 4h16M8 28h16M10 4c0 8 12 8 12 12s-12 4-12 12M22 4c0 8-12 8-12 12s12 4 12 12"/></svg>`,
   voice: (s = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 24V8a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H11z"/><path d="M11 11h10M11 16h6"/></svg>`,

@@ -38,7 +38,21 @@ export function initSystem() {
     window.dispatchEvent(new Event('fokus-installable'));
   });
   window.addEventListener('appinstalled', () => { installEvent = null; window.dispatchEvent(new Event('fokus-installable')); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  let swReg = null;
+  let lastCheck = Date.now();
+  const checkUpdate = () => {
+    if (!swReg || Date.now() - lastCheck < 600000) return;
+    lastCheck = Date.now();
+    swReg.update().catch(() => {});
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      keepAwake();
+      checkUpdate();
+    }
+  });
+  window.addEventListener('online', checkUpdate);
   // Keine Gesten, kein Kontextmenü, kein Zoom
   document.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault());
@@ -46,12 +60,13 @@ export function initSystem() {
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').then(reg => {
+      swReg = reg;
       reg.update().catch(() => {});
     }).catch(() => {});
     let had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!had) { had = true; return; }
-      // Update erst anwenden, wenn Conny auf dem Startbildschirm ist
+      // Update erst anwenden, wenn der Start- oder Ruhebildschirm sichtbar ist
       if (currentScreen() === 'start' || currentScreen() === 'rest') location.reload();
       else state.updateReady = true;
     });

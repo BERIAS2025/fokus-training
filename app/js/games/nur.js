@@ -1,7 +1,8 @@
 // Spiel 6: Nur dieses (Daueraufmerksamkeit)
 // Symbole erscheinen nacheinander, Conny tippt nur auf das Zielsymbol (oben gezeigt).
 import { shape } from '../icons.js';
-import { rnd, pick, bounds, targetEl, tap } from './common.js';
+import { focusSide } from '../state.js';
+import { H, rnd, pick, bounds, blocked, targetEl, tap } from './common.js';
 import { hitSound, softTick } from '../audio.js';
 
 // Ablenker je Ziel, nach Ähnlichkeit: 0 deutlich anders, 1 mittel, 2 sehr ähnlich
@@ -26,10 +27,17 @@ export default function nur(R) {
     }
   }
 
-  // Links und rechts im Wechsel, links nie seltener als rechts
-  function side() {
-    let s = lastSide === 'L' ? 'R' : 'L';
-    if (s === 'R' && (nR >= nL || Math.random() < 0.2)) s = 'L';
+  // Links und rechts im Wechsel; bei Links-/Rechts-Fokus startet und überwiegt die Fokus-Seite
+  function pickSide() {
+    const mode = focusSide();
+    let s;
+    if (count === 1) {
+      s = mode === 'left' ? 'L' : mode === 'right' ? 'R' : (Math.random() < 0.5 ? 'L' : 'R');
+    } else {
+      s = lastSide === 'L' ? 'R' : 'L';
+      if (mode === 'left' && s === 'R' && (nR >= nL || Math.random() < 0.2)) s = 'L';
+      if (mode === 'right' && s === 'L' && (nL >= nR || Math.random() < 0.2)) s = 'R';
+    }
     if (s === 'L') nL++; else nR++;
     lastSide = s;
     return s;
@@ -50,11 +58,22 @@ export default function nur(R) {
     const k = isTarget ? kind : pick(SETS[kind][R.p('similarity')]);
     const b = bounds();
     const size = R.p('size');
-    const s = side();
-    // Erstes Symbol immer links
-    const x = count === 1 || s === 'L' ? rnd(b.x0 + size * 0.7, b.mid - 40) : rnd(b.mid + 40, b.x1 - size * 0.7);
-    const y = rnd(200 + size / 2, 780 - size * 0.6);
-    const sz = size * (isTarget ? R.helpScale(x) : 1);
+    const s = pickSide();
+    const probeX = s === 'L' ? b.x0 + 1 : b.x1 - 1;
+    const sz = size * (isTarget ? R.helpScale(probeX) : 1);
+    const halfBox = (sz + 40) / 2;
+
+    const xLo = s === 'L' ? b.x0 + halfBox : b.mid + 20 + halfBox * 0.3;
+    const xHi = s === 'L' ? b.mid - 20 - halfBox * 0.3 : b.x1 - halfBox;
+    const yLo = 176 + halfBox;
+    const yHi = H - 16 - halfBox;
+
+    let x = xLo < xHi ? rnd(xLo, xHi) : (xLo + xHi) / 2;
+    let y = yLo < yHi ? rnd(yLo, yHi) : (yLo + yHi) / 2;
+    for (let tries = 0; tries < 20 && blocked(x, y, halfBox); tries++) {
+      x = xLo < xHi ? rnd(xLo, xHi) : (xLo + xHi) / 2;
+      y = yLo < yHi ? rnd(yLo, yHi) : (yLo + yHi) / 2;
+    }
     const el = targetEl(x, y, sz, shape(k, sz), { halo: isTarget ? R.helpHalo(x) : 'transparent' });
     el.style.opacity = '0';
     el.style.transition = 'opacity .3s ease, background .3s, color .3s';

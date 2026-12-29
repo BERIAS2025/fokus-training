@@ -1,7 +1,7 @@
 // Verlaufsansicht für Therapeuten (Abschnitt 11). Einzige Ansicht mit Text und Zahlen.
 import { onAct, esc } from '../ui.js';
 import { ICON, gameIcon } from '../icons.js';
-import { state, GAMES, gameName, FATIGUE, dayKey } from '../state.js';
+import { state, GAMES, gameName, FATIGUE, dayKey, focusSide } from '../state.js';
 import { lineChart, barChart, heatmap } from '../charts.js';
 import { exportCSV, printReport } from '../export.js';
 
@@ -18,16 +18,19 @@ export const DISCLAIMER = 'Die Werte sind Trainingsdaten zur Beobachtung, keine 
 // ---------- Kennzahlen ----------
 export function zoneRate(recs, z) {
   let h = 0, m = 0;
-  recs.forEach(r => { h += r.zones[z].hits; m += r.zones[z].missed; });
+  recs.forEach(r => { if (r.zones && r.zones[z]) { h += r.zones[z].hits; m += r.zones[z].missed; } });
   return h + m ? h / (h + m) : null;
 }
 export function zoneRT(recs, z) {
   let s = 0, n = 0;
-  recs.forEach(r => { s += r.zones[z].rtSum; n += r.zones[z].rtN; });
+  recs.forEach(r => { if (r.zones && r.zones[z]) { s += r.zones[z].rtSum; n += r.zones[z].rtN; } });
   return n ? s / n : null;
 }
-const missed = (recs, z) => recs.reduce((s, r) => s + r.zones[z].missed, 0);
-const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+const missed = (recs, z) => recs.reduce((s, r) => s + ((r.zones && r.zones[z]) ? r.zones[z].missed : 0), 0);
+const avg = a => {
+  const vals = a.filter(v => v != null && isFinite(v));
+  return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+};
 
 function byDay(recs) {
   const m = new Map();
@@ -38,11 +41,30 @@ function byDay(recs) {
 function levelMarkers(recs) {
   const out = [];
   let prev = null;
-  [...recs].sort((a, b) => a.ts - b.ts).forEach(r => {
-    if (prev != null && r.level !== prev) out.push({ ts: dayStart(r.date), label: 'Stufe ' + r.level });
+  let lastDay = null;
+  [...recs].filter(r => !r.short).sort((a, b) => a.ts - b.ts).forEach(r => {
+    if (prev != null && r.level !== prev) {
+      const ts = dayStart(r.date);
+      if (lastDay === ts && out.length) out[out.length - 1].label = 'Stufe ' + r.level;
+      else out.push({ ts, label: 'Stufe ' + r.level });
+      lastDay = ts;
+    }
     prev = r.level;
   });
   return out;
+}
+
+function recordHint(r) {
+  const side = r.focusSide || 'left';
+  const helpLbl = side === 'right' ? 'Rechts-Hilfe' : side === 'left' ? 'Links-Hilfe' : '';
+  const anchorLbl = side === 'none' ? 'ohne Neglect' : r.anchorOn ? `Anker ${side === 'right' ? 'rechts' : 'links'} ${r.anchorW}` : 'ohne Anker';
+  return [
+    r.aborted ? 'abgebrochen' : '',
+    r.short ? 'kurz' : '',
+    r.pauses ? r.pauses + '× Pause' : '',
+    r.linksHilfe && helpLbl ? helpLbl : '',
+    anchorLbl
+  ].filter(Boolean).join(', ');
 }
 
 // ---------- Abschnitte (auch für den PDF-Bericht) ----------
@@ -64,7 +86,7 @@ export function sectionDay(recs, k) {
         <td class="num">${Math.round(r.durationMs / 1000)} s</td><td class="num">${pct(r.hitRate)}</td>
         <td class="num">${pct(zoneRate([r], 'L'))}</td><td class="num">${pct(zoneRate([r], 'R'))}</td><td class="num">${r.falseTaps}</td>
         <td>${r.fatigueBefore != null ? FATIGUE[r.fatigueBefore] : '–'} → ${r.fatigueAfter != null ? FATIGUE[r.fatigueAfter] : '–'}</td>
-        <td>${[r.aborted ? 'abgebrochen' : '', r.short ? 'kurz' : '', r.pauses ? r.pauses + '× Pause' : '', r.linksHilfe ? 'Links-Hilfe' : '', r.anchorOn ? `Anker ${r.anchorW}` : 'ohne Anker'].filter(Boolean).join(', ')}</td>
+        <td>${recordHint(r)}</td>
       </tr>`).join('')}
     </table>`;
 }
@@ -75,7 +97,7 @@ export function sectionGame(recs, game) {
   const markers = levelMarkers(list);
   return `
     <h3>Trefferquote</h3>
-    ${lineChart({ series: [{ name: 'Trefferquote', color: 'var(--blue)', points: days.map(([k, rs]) => [dayStart(k), avg(rs.map(r => r.hitRate))]) }], markers })}
+    ${lineChart({ series: [{ name: 'Trefferquote', color: 'var(--blue)', points: days.map(([k, rs]) => [dayStart(k), avg(rs.map(r => r.hitRate))]).filter(p => p[1] != null) }], markers })}
     <h3 style="margin-top:20px">Reaktionszeit</h3>
     ${(() => {
       const pts = z => days.map(([k, rs]) => [dayStart(k), zoneRT(rs, z)]).filter(p => p[1] != null).map(p => [p[0], p[1] / 1000]);
@@ -92,11 +114,21 @@ export function sectionGame(recs, game) {
 export function sectionLR(recs) {
   const days = byDay(recs);
   const L = zoneRate(recs, 'L'), R = zoneRate(recs, 'R');
+  const side = focusSide();
+  const gapVal = L != null && R != null
+    ? (side === 'right' ? Math.round((L - R) * 100) : side === 'none' ? Math.round(Math.abs(R - L) * 100) : Math.round((R - L) * 100)) + ' Pkt.'
+    : '–';
+  const gapLabel = side === 'right' ? 'Abstand links − rechts' : side === 'none' ? 'Abstand |links − rechts|' : 'Abstand rechts − links';
+  const noteText = side === 'right'
+    ? 'Der Abstand zwischen beiden Linien zeigt die Rechts-Asymmetrie. Rechts = rechtes Bildschirmdrittel.'
+    : side === 'none'
+      ? 'Zeigt die Balance zwischen linkem und rechtem Bildschirmdrittel.'
+      : 'Der Abstand zwischen beiden Linien ist die zentrale Kennzahl. Links = linkes Bildschirmdrittel.';
   return `
     <div class="kpis">
       <div class="kpi"><b>${pct(L)}</b><span>Treffer links</span></div>
       <div class="kpi"><b>${pct(R)}</b><span>Treffer rechts</span></div>
-      <div class="kpi"><b>${L != null && R != null ? Math.round((R - L) * 100) + ' Pkt.' : '–'}</b><span>Abstand rechts − links</span></div>
+      <div class="kpi"><b>${gapVal}</b><span>${gapLabel}</span></div>
       <div class="kpi"><b>${missed(recs, 'L')} / ${missed(recs, 'R')}</b><span>Verpasst links / rechts</span></div>
       <div class="kpi"><b>${sec(zoneRT(recs, 'L'))} / ${sec(zoneRT(recs, 'R'))}</b><span>Reaktion links / rechts</span></div>
     </div>
@@ -104,7 +136,7 @@ export function sectionLR(recs) {
       { name: 'Treffer links', color: 'var(--orange)', points: days.map(([k, rs]) => [dayStart(k), zoneRate(rs, 'L')]).filter(p => p[1] != null) },
       { name: 'Treffer rechts', color: 'var(--blue)', marker: 'square', points: days.map(([k, rs]) => [dayStart(k), zoneRate(rs, 'R')]).filter(p => p[1] != null) }
     ] })}
-    <div class="note">Der Abstand zwischen beiden Linien ist die zentrale Kennzahl. Links = linkes Bildschirmdrittel.</div>`;
+    <div class="note">${noteText}</div>`;
 }
 
 export function sectionHeat(recs) {
@@ -176,7 +208,7 @@ export function renderHistory(body) {
   }
   draw();
   return onAct(body, {
-    htab: t => { hv.tab = t.dataset.t; if (hv.tab !== 'spiel' && hv.tab !== 'tag') hv.game = hv.game; draw(); },
+    htab: t => { hv.tab = t.dataset.t; draw(); },
     range: t => { hv.range = +t.dataset.v; draw(); },
     hgame: t => { hv.game = t.dataset.g; draw(); },
     day: t => { hv.day = dayKey(new Date(dayStart(hv.day) + (+t.dataset.d) * DAY)); draw(); },

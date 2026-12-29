@@ -19,6 +19,7 @@
   "recommendation": {
     "lastSessions": 3,
     "upMinRate": 0.85,
+    "sideMinRate": 0.8,
     "holdMinRate": 0.6,
     "downTiredCount": 2,
     "masteredMinRate": 0.85,

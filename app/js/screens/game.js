@@ -18,17 +18,18 @@ register('game', (el, { game, level, target }) => {
   const field = el.querySelector('[data-field]');
   const ring = el.querySelector('.timer-ring circle');
   let overlay = null;
+  let closeOverlay = null;
   const roundMs = roundSeconds() * 1000 * (flow.unit.short ? cfg().session.shortRoundFactor : 1);
 
   const runner = new Runner(field, game, level, {
     roundMs,
     target,
     onEnd: rec => flow.roundDone(rec),
-    onAutoPause: () => openPause(true),
+    onAutoPause: () => openPause(true, false),
     onTick: f => { if (ring) ring.style.strokeDashoffset = String(339.3 * (1 - f)); }
   });
 
-  function openPause(auto) {
+  function openPause(auto, silent = false) {
     if (overlay || runner.ended) return;
     runner.pause();
     flow.unit.playSincePause = 0;
@@ -45,30 +46,39 @@ register('game', (el, { game, level, target }) => {
         </div>
         <div style="display:flex;gap:48px">
           <button class="btn btn-secondary btn-pill" style="width:300px" data-act="end">${ICON.stop(40)}<span>Ende</span></button>
-          <button class="btn btn-primary btn-pill" style="width:340px" data-act="resume" ${minS ? 'disabled' : ''}>${ICON.play(40)}<span>Weiter</span></button>
+          <button class="btn btn-primary btn-pill btn-resume" style="width:340px" data-act="resume" ${minS ? 'disabled' : ''}>${minS ? '<span class="wait-fill"></span>' : ''}${ICON.play(40)}<span>Weiter</span></button>
         </div>
       </div>`;
     el.appendChild(overlay);
-    say('Pause');
+    if (!silent) say('Pause');
     const weiter = overlay.querySelector('[data-act=resume]');
-    const timer = minS ? setTimeout(() => { weiter.disabled = false; softTick(); }, minS * 1000) : null;
+    const fill = overlay.querySelector('.wait-fill');
+    if (fill && minS) {
+      requestAnimationFrame(() => {
+        fill.style.transition = `width ${minS}s linear`;
+        fill.style.width = '100%';
+      });
+    }
+    const timer = minS ? setTimeout(() => { weiter.disabled = false; if (fill) fill.remove(); softTick(); }, minS * 1000) : null;
     const off = onAct(overlay, {
-      resume: () => close(),
+      resume: () => close(false),
       end: () => { close(true); runner.end(true); }
     });
-    function close(silent) {
+    function close(skipResume) {
       clearTimeout(timer); off();
-      overlay.remove(); overlay = null;
-      if (!silent) runner.resume();
+      if (overlay) { overlay.remove(); overlay = null; }
+      closeOverlay = null;
+      if (!skipResume) runner.resume();
     }
+    closeOverlay = () => close(true);
   }
 
-  const offAct = onAct(el, { pause: () => openPause(false) });
+  const offAct = onAct(el, { pause: () => openPause(false, false) });
   const impl = GAME_IMPL[game](runner);
   runner.start(impl);
   say('Los geht\'s');
 
-  const onHide = () => { if (document.visibilityState === 'hidden') openPause(false); };
+  const onHide = () => { if (document.visibilityState === 'hidden') openPause(false, true); };
   document.addEventListener('visibilitychange', onHide);
-  return () => { offAct(); runner.destroy(); document.removeEventListener('visibilitychange', onHide); };
+  return () => { if (closeOverlay) closeOverlay(); offAct(); runner.destroy(); document.removeEventListener('visibilitychange', onHide); };
 });

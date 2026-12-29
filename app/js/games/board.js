@@ -1,16 +1,26 @@
 // Ablauf für Such-Spiele mit Brettern (Sterne suchen, Finden und zählen):
 // Brett aufbauen, alle Ziele finden, nächstes Brett. Nicht gefundene Ziele zählen als verpasst.
 import { hitSound } from '../audio.js';
-import { tap } from './common.js';
+import { focusSide } from '../state.js';
+import { bounds, tap } from './common.js';
+
+function sideOrder(items) {
+  const side = focusSide();
+  const mid = bounds().mid;
+  if (side === 'right') return [...items].sort((a, b) => b.x - a.x);
+  if (side === 'none') return [...items].sort((a, b) => Math.hypot(a.x - mid, a.y - 400) - Math.hypot(b.x - mid, b.y - 400));
+  return [...items].sort((a, b) => a.x - b.x);
+}
 
 export function boardCycle(R, opts) {
-  let board = null;   // { entries, timer, born, extras }
+  let board = null;   // { entries, timer, fades, born, extras }
   let lastHit = 0;
   let ending = false;
 
   function clear() {
     if (!board) return;
     R.cancel(board.timer);
+    (board.fades || []).forEach(t => R.cancel(t));
     board.entries.forEach(e => e.el.remove());
     board.extras.forEach(x => x.remove());
     board = null;
@@ -20,22 +30,23 @@ export function boardCycle(R, opts) {
     clear();
     if (R.timeUp) return R.end();
     const built = opts.build();
-    board = { entries: [], timer: null, born: R.t, extras: built.extras || [] };
+    board = { entries: [], timer: null, fades: [], born: R.t, extras: built.extras || [] };
     board.extras.forEach(x => R.field.appendChild(x));
-    // Von links nach rechts einblenden: der Blick startet links
-    const sorted = [...built.items].sort((a, b) => a.x - b.x);
-    const step = Math.min(70, 1200 / sorted.length);
+    // Einblend-Reihenfolge passend zur Fokus-Seite (links, rechts oder Mitte)
+    const sorted = sideOrder(built.items);
+    const step = Math.min(70, 1200 / Math.max(1, sorted.length));
     sorted.forEach((it, i) => {
       it.el.style.opacity = '0';
       it.el.dataset.t = it.target ? '1' : '0';
       R.field.appendChild(it.el);
       const entry = { ...it, tg: null };
       board.entries.push(entry);
-      R.after(i * step, () => {
+      const task = R.after(i * step, () => {
         it.el.style.transition = 'opacity .35s ease, background .3s, color .3s';
         it.el.style.opacity = '1';
         if (it.target) entry.tg = R.present(it.x, it.y);
       });
+      board.fades.push(task);
       tap(it.el, () => onTap(entry));
     });
     lastHit = R.t;
@@ -74,7 +85,7 @@ export function boardCycle(R, opts) {
   return {
     start: next,
     hint() {
-      const r = remaining().filter(e => e.tg).sort((a, b) => a.x - b.x)[0];
+      const r = sideOrder(remaining().filter(e => e.tg))[0];
       if (r) r.el.classList.add('hint');
     },
     unhint() {},

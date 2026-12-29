@@ -1,6 +1,6 @@
 // Export: CSV-Rohdaten, Sicherung (JSON), PDF-Bericht über die Druckansicht.
 // Daten verlassen das Tablet nur durch diesen bewussten Export.
-import { state, gameName, FATIGUE, GAMES, dayKey } from './state.js';
+import { state, gameName, FATIGUE, GAMES, dayKey, normalizeSettings, saveSettings } from './state.js';
 import { records as db } from './db.js';
 import { esc } from './ui.js';
 import { sectionDay, sectionGame, sectionLR, sectionHeat, sectionFatigue, sectionLevels, DISCLAIMER } from './screens/history.js';
@@ -16,12 +16,13 @@ function download(name, blob) {
 
 const num = v => v == null ? '' : String(Math.round(v * 1000) / 1000).replace('.', ',');
 const rate = (h, m) => h + m ? h / (h + m) : null;
+const sideLabel = s => s === 'right' ? 'rechts' : s === 'none' ? 'mitte' : 'links';
 
 export function exportCSV(list) {
   const cols = ['Datum', 'Uhrzeit', 'Spiel', 'Stufe', 'Dauer_s', 'Modus', 'Trefferquote', 'Ziele', 'Treffer', 'Verpasst',
     'Treffer_links', 'Treffer_mitte', 'Treffer_rechts', 'Verpasst_links', 'Verpasst_mitte', 'Verpasst_rechts',
     'Reaktion_links_s', 'Reaktion_mitte_s', 'Reaktion_rechts_s', 'Fehltreffer', 'Wiederholungen',
-    'Muedigkeit_vorher', 'Muedigkeit_nachher', 'Pausen', 'Abgebrochen', 'Kurz', 'Links_Hilfe', 'Anker', 'Ankerbreite', 'Empfehlung'];
+    'Muedigkeit_vorher', 'Muedigkeit_nachher', 'Pausen', 'Abgebrochen', 'Kurz', 'Fokus_Seite', 'Seiten_Hilfe', 'Anker', 'Ankerbreite', 'Empfehlung'];
   const rows = [...list].sort((a, b) => a.ts - b.ts).map(r => {
     const z = r.zones, d = new Date(r.ts);
     const rt = k => z[k].rtN ? z[k].rtSum / z[k].rtN / 1000 : null;
@@ -31,10 +32,10 @@ export function exportCSV(list) {
       z.L.missed, z.M.missed, z.R.missed, num(rt('L')), num(rt('M')), num(rt('R')),
       r.falseTaps, r.repeats,
       r.fatigueBefore != null ? FATIGUE[r.fatigueBefore] : '', r.fatigueAfter != null ? FATIGUE[r.fatigueAfter] : '',
-      r.pauses, r.aborted ? 'ja' : 'nein', r.short ? 'ja' : 'nein', r.linksHilfe ? 'an' : 'aus', r.anchorOn ? 'an' : 'aus', r.anchorW, r.rec || ''];
+      r.pauses, r.aborted ? 'ja' : 'nein', r.short ? 'ja' : 'nein', sideLabel(r.focusSide), r.linksHilfe ? 'an' : 'aus', r.anchorOn ? 'an' : 'aus', r.anchorW, r.rec || ''];
   });
   const csv = [cols, ...rows].map(r => r.map(v => /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(';')).join('\r\n');
-  download(`fokus-training-${dayKey()}.csv`, new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  download(`fokus-training-${dayKey()}.csv`, new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
 }
 
 export function exportBackup() {
@@ -42,19 +43,27 @@ export function exportBackup() {
   download(`fokus-sicherung-${dayKey()}.json`, new Blob([JSON.stringify(data)], { type: 'application/json' }));
 }
 
-// Übernimmt nur Einheiten, die noch nicht vorhanden sind (gleicher Zeitpunkt und Spiel)
+// Übernimmt Einstellungen (falls vorhanden) und neue Einheiten (gleicher Zeitpunkt und Spiel wird übersprungen)
 export async function importBackup(file) {
   const data = JSON.parse(await file.text());
   if (data.app !== 'fokus-training' || !Array.isArray(data.records)) throw new Error('falsches Format');
+  let settingsRestored = false;
+  if (data.settings && typeof data.settings === 'object') {
+    state.settings = normalizeSettings(data.settings);
+    await saveSettings();
+    settingsRestored = true;
+  }
   const have = new Set(state.records.map(r => r.ts + r.game));
   const fresh = data.records.filter(r => r && r.ts && r.zones && !have.has(r.ts + r.game));
-  await db.bulkAdd(fresh);
+  if (fresh.length) await db.bulkAdd(fresh);
   state.records = await db.all();
-  return fresh.length;
+  return { added: fresh.length, settingsRestored };
 }
 
 export function printReport(from, to) {
-  const t0 = new Date(from + 'T00:00:00').getTime(), t1 = new Date(to + 'T23:59:59').getTime();
+  const safeTo = to || dayKey();
+  const safeFrom = from || dayKey(new Date(Date.now() - 30 * 86400000));
+  const t0 = new Date(safeFrom + 'T00:00:00').getTime(), t1 = new Date(safeTo + 'T23:59:59.999').getTime();
   const recs = state.records.filter(r => r.ts >= t0 && r.ts <= t1);
   const days = [...new Set(recs.map(r => r.date))].sort();
   const played = GAMES.filter(g => recs.some(r => r.game === g.id));
@@ -64,7 +73,7 @@ export function printReport(from, to) {
   root.dataset.theme = 'light';
   document.getElementById('print').innerHTML = `
     <h1>Fokus-Training · Bericht</h1>
-    <div>Zeitraum ${fmt(from)} bis ${fmt(to)} · ${recs.length} Runden an ${days.length} Tagen · erstellt am ${new Date().toLocaleDateString('de-DE')}</div>
+    <div>Zeitraum ${fmt(safeFrom)} bis ${fmt(safeTo)} · ${recs.length} Runden an ${days.length} Tagen · erstellt am ${new Date().toLocaleDateString('de-DE')}</div>
     <p class="disclaimer">${DISCLAIMER}</p>
     <div class="sec"><h2>Links gegen rechts</h2>${sectionLR(recs)}</div>
     <div class="sec"><h2>Bildschirm-Heatmap</h2>${sectionHeat(recs)}</div>
