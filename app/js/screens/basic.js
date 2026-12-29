@@ -1,7 +1,7 @@
-// Bildschirme für Conny: Start, Einzelspiel, Müdigkeit, Kurz/Genug, Ruhebild, Ergebnis
-import { register, go, onAct, anchorHTML, homeHTML, holdToOpen, applyTheme } from '../ui.js';
+// Bildschirme für Spielende: Erstwahl, Start, Einzelspiel, Müdigkeit, Kurz/Genug, Ruhebild, Ergebnis
+import { register, go, onAct, anchorHTML, homeHTML, holdToOpen, applyTheme, toast } from '../ui.js';
 import { ICON, gameIcon, face, flower } from '../icons.js';
-import { state, GAMES, doneToday, nextGame, limitReached, saveSettings, flowersFor } from '../state.js';
+import { state, GAMES, gameName, doneToday, nextGame, limitReached, saveSettings, flowersFor } from '../state.js';
 import * as flow from '../flow.js';
 import { triad, say, sunsetSound, unlockAudio } from '../audio.js';
 import { keepAwake, canInstall, isInstalled, promptInstall, closeApp } from '../system.js';
@@ -12,8 +12,41 @@ const exitHTML = () => `<button class="exit-btn" data-act="exit" aria-label="Bee
 
 function wireGear(el) {
   const g = el.querySelector('[data-gear]');
-  if (g) holdToOpen(g, 3000, () => go('care'));
+  if (g) holdToOpen(g, 3000, () => go('care'), () => toast('Pflege-Bereich: 3 Sekunden gedrückt halten'));
 }
+
+// ---------- 0 Einmalige Erstwahl (nur wenn noch keine Einstellungen/Daten existieren) ----------
+register('setup', el => {
+  const cards = [
+    ['left', 'Links', 'Neglect links · Anker links'],
+    ['none', 'Mitte', 'Allgemeines Fokus-Training'],
+    ['right', 'Rechts', 'Neglect rechts · Anker rechts']
+  ];
+  el.innerHTML = `
+    <div class="content center-col" style="left:0;right:0;gap:48px;padding:48px">
+      <div style="text-align:center">
+        <div class="title-l">Für wen wird geübt?</div>
+        <div style="font-size:28px;color:var(--muted);margin-top:12px">Wähle die Trainings-Richtung · jederzeit in den Einstellungen änderbar</div>
+      </div>
+      <div style="display:flex;gap:44px">
+        ${cards.map(([id, title, sub]) => `
+          <button class="choice" style="width:336px;height:360px;padding:24px" data-act="pick" data-side="${id}">
+            ${ICON.focusMode(id, 124)}
+            <div class="choice-lbl">${title}</div>
+            <div class="choice-sub">${sub}</div>
+          </button>`).join('')}
+      </div>
+    </div>`;
+  return onAct(el, {
+    pick: t => {
+      state.settings.focusSide = t.dataset.side;
+      state.needsSetup = false;
+      saveSettings();
+      applyTheme();
+      go('start');
+    }
+  });
+});
 
 // ---------- 1 Start ----------
 register('start', el => {
@@ -31,12 +64,13 @@ register('start', el => {
     ${gearHTML()}
     ${exitHTML()}
     ${canInstall() && !isInstalled() ? `<div class="install-slot"><button class="install-chip" data-act="install">${ICON.download(32)}<span>App installieren</span></button></div>` : ''}
-    <div class="content center-col" style="gap:72px;padding-top:40px">
+    <div class="content center-col" style="gap:64px;padding-top:44px">
       <button class="btn btn-primary btn-los" data-act="los">${ICON.play(64)}<span>Los</span></button>
       <div class="tiles">
         ${GAMES.map(g => `
           <button class="tile ${g.id === next ? 'next' : ''} ${plan.has(g.id) ? '' : 'off'}" data-act="single" data-game="${g.id}" aria-label="${g.name}">
-            ${gameIcon(g.id, 72)}
+            ${gameIcon(g.id, 68)}
+            <span class="tile-lbl">${g.short}</span>
             ${done.has(g.id) ? `<span class="done">${ICON.check(24)}</span>` : ''}
             ${g.id === next ? `<span class="next-mark"><svg width="28" height="14" viewBox="0 0 28 14"><path d="M2 14L14 2L26 14Z" fill="currentColor"/></svg></span>` : ''}
           </button>`).join('')}
@@ -85,9 +119,10 @@ register('bye', el => {
 register('single', (el, { game }) => {
   el.innerHTML = `
     ${anchorHTML()}
-    <div class="content center-col" style="gap:56px;padding-bottom:40px">
+    <div class="content center-col" style="gap:44px;padding-bottom:84px">
+      <div class="title-l">${gameName(game)}</div>
       <div style="display:flex;align-items:center;gap:64px">
-        <div style="width:340px;height:340px;border-radius:56px;background:var(--surface);border:6px solid var(--blue);display:flex;align-items:center;justify-content:center;color:var(--ink)">${gameIcon(game, 200)}</div>
+        <div style="width:320px;height:320px;border-radius:56px;background:var(--surface);border:6px solid var(--blue);display:flex;align-items:center;justify-content:center;color:var(--ink)">${gameIcon(game, 190)}</div>
         <button class="btn btn-primary btn-los" style="width:340px;font-size:80px" data-act="los">${ICON.play(56)}<span>Los</span></button>
       </div>
     </div>
@@ -100,12 +135,13 @@ register('single', (el, { game }) => {
 
 // ---------- 2 / 6 Müdigkeit ----------
 register('fatigue', (el, { phase }) => {
+  const labels = ['Frisch', 'Mittel', 'Müde'];
   el.innerHTML = `
     ${anchorHTML()}
-    <div class="content center-col" style="gap:64px">
+    <div class="content center-col" style="gap:56px">
       <div class="title-l">${phase === 'before' ? 'Wie geht es dir?' : 'Und jetzt?'}</div>
-      <div style="display:flex;gap:72px">
-        ${[0, 1, 2].map(i => `<button class="choice" style="width:256px;height:256px" data-act="pick" data-v="${i}" aria-label="${['frisch', 'mittel', 'müde'][i]}">${face(i, 176)}</button>`).join('')}
+      <div style="display:flex;gap:56px">
+        ${[0, 1, 2].map(i => `<button class="choice" style="width:272px;height:300px" data-act="pick" data-v="${i}" aria-label="${labels[i]}">${face(i, 164)}<span class="choice-lbl">${labels[i]}</span></button>`).join('')}
       </div>
     </div>`;
   let picked = false;

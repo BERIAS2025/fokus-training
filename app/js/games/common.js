@@ -18,10 +18,10 @@ export function bounds() {
   return { x0: al + 40, x1: W - ar - 40, y0: 60, y1: H - 40, mid: (al + (W - ar)) / 2, al, ar };
 }
 
-// Pause-Knopf oben rechts bleibt frei (verschiebt sich bei rechtem Anker mit)
+// Pause-Knopf bleibt frei (oben rechts, bei Rechts-Fokus ergonomisch oben links)
 export function pauseBox() {
-  const ar = (focusSide() === 'right' && anchorActive()) ? state.settings.anchorW : 0;
-  return { x: W - ar - 180, y: 0, w: 180, h: 175 };
+  if (focusSide() === 'right') return { x: 0, y: 0, w: 180, h: 175 };
+  return { x: W - 180, y: 0, w: 180, h: 175 };
 }
 export function blocked(cx, cy, r, avoid = []) {
   return [pauseBox(), ...avoid].some(b => cx + r > b.x && cx - r < b.x + b.w && cy + r > b.y && cy - r < b.y + b.h);

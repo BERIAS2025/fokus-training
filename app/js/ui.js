@@ -74,14 +74,21 @@ export function onAct(el, handlers) {
 }
 
 // Halten für n Millisekunden (Zugang zum Pflege-Bereich)
-export function holdToOpen(btn, ms, done) {
-  let timer = null;
+export function holdToOpen(btn, ms, done, onShort) {
+  let timer = null, active = false, fired = false;
   const start = e => {
     e.preventDefault();
+    active = true; fired = false;
     btn.classList.add('holding');
-    timer = setTimeout(() => { btn.classList.remove('holding'); done(); }, ms);
+    timer = setTimeout(() => { active = false; fired = true; btn.classList.remove('holding'); done(); }, ms);
   };
-  const stop = () => { btn.classList.remove('holding'); clearTimeout(timer); };
+  const stop = e => {
+    const wasActive = active && !fired;
+    active = false;
+    btn.classList.remove('holding');
+    clearTimeout(timer);
+    if (wasActive && e.type === 'pointerup' && onShort) onShort();
+  };
   btn.addEventListener('pointerdown', start);
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
 }

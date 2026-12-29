@@ -26,8 +26,9 @@
   --yellow: #E9B21C;
   --yellow-dark: #B78407;
   --yellow-soft: #FBF1D0;
-  --orange: #E46E15;
-  --anchor-arrow: #FFF6EC;
+  --guide-color: #A67300;
+  --orange: #D15706;
+  --anchor-arrow: #FFFFFF;
   --care-bg: #EDEAE2;
   --nav-bg: #E4E0D7;
   --flower-empty: #C9C2B2;
@@ -76,6 +77,7 @@
   --yellow: #F2C84B;
   --yellow-dark: #C99A14;
   --yellow-soft: #3B331A;
+  --guide-color: #F2C84B;
   --orange: #F08A3C;
   --anchor-arrow: #1A1D24;
   --care-bg: #1F222A;
@@ -137,30 +139,41 @@ button { font: inherit; color: inherit; border: none; background: none; padding:
 .gear { position: absolute; z-index: 3; right: calc(var(--anchor-r) + 164px); top: 48px; width: 64px; height: 64px; border-radius: 999px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--line); color: var(--faint); }
 .exit-btn { position: absolute; z-index: 3; right: calc(var(--anchor-r) + 40px); top: 32px; width: 96px; height: 96px; border-radius: 999px; background: var(--surface); border: 3px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--ink); }
 .exit-btn:active { transform: scale(.96); }
+/* Ergonomie bei Rechts-Neglect (häufig linke Hand aktiv): wichtige Bedienelemente links */
+[data-focus-side="right"] .exit-btn { left: 40px; right: auto; }
+[data-focus-side="right"] .gear { left: 164px; right: auto; }
+[data-focus-side="right"] .theme-toggle { left: auto; right: calc(var(--anchor-r) + 32px); }
 .install-slot { position: absolute; z-index: 3; left: var(--anchor-l); right: var(--anchor-r); top: 40px; display: flex; justify-content: center; pointer-events: none; }
 .install-chip { pointer-events: auto; height: 80px; padding: 0 28px; border-radius: 40px; background: var(--blue-tint); border: 4px solid var(--blue); color: var(--blue-dark); display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 700; }
 [data-theme="dark"] .install-chip { color: var(--ink); }
 .gear .hold-ring { position: absolute; inset: -8px; pointer-events: none; }
 .gear .hold-ring circle { fill: none; stroke: var(--blue); stroke-width: 5; stroke-dasharray: 251; stroke-dashoffset: 251; transform: rotate(-90deg); transform-origin: center; }
 .gear.holding .hold-ring circle { transition: stroke-dashoffset 3s linear; stroke-dashoffset: 0; }
-.tiles { display: flex; gap: 32px; }
-.tile { width: 132px; height: 132px; border-radius: 28px; background: var(--surface); border: 3px solid var(--line); position: relative; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.tiles { display: flex; gap: 24px; }
+.tile { width: 144px; height: 156px; border-radius: 28px; background: var(--surface); border: 3px solid var(--line); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px 8px 8px; color: var(--ink); }
+.tile .tile-lbl { font-size: 21px; font-weight: 700; line-height: 1.1; color: var(--ink-2); }
 .tile.next { border: 6px solid var(--blue); }
+.tile.next .tile-lbl { color: var(--blue-dark); }
+[data-theme="dark"] .tile.next .tile-lbl { color: var(--blue); }
 .tile:active { transform: scale(.97); }
 .tile .done { position: absolute; top: -14px; right: -14px; width: 48px; height: 48px; border-radius: 999px; background: var(--green); border: 4px solid var(--bg); display: flex; align-items: center; justify-content: center; color: var(--on-blue); }
 [data-theme="dark"] .tile .done { color: #111827; }
 .tile .next-mark { position: absolute; bottom: -30px; left: 50%; margin-left: -14px; color: var(--blue); }
 .tile.off { opacity: .55; }
 
-/* ---------- Auswahlkarten (Müdigkeit, Kurz/Genug) ---------- */
-.choice { border-radius: 40px; background: var(--surface); border: 3px solid var(--line); display: flex; align-items: center; justify-content: center; position: relative; color: var(--ink); }
+/* ---------- Auswahlkarten (Müdigkeit, Erstwahl, Kurz/Genug) ---------- */
+.choice { border-radius: 40px; background: var(--surface); border: 3px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; position: relative; color: var(--ink); }
+.choice:active { transform: scale(.98); }
 .choice.sel { background: var(--blue-tint); border: 8px solid var(--blue); }
+.choice .choice-lbl { font-size: 36px; font-weight: 700; color: var(--ink); }
+.choice .choice-sub { font-size: 24px; font-weight: 400; color: var(--muted); text-align: center; padding: 0 20px; line-height: 1.25; }
 .choice .sel-badge { position: absolute; top: -24px; right: -24px; width: 64px; height: 64px; border-radius: 999px; background: var(--blue); border: 5px solid var(--bg); display: flex; align-items: center; justify-content: center; color: var(--on-blue); animation: glowIn .25s ease-out; }
 .title-l { font-size: var(--t-m); font-weight: 700; }
 
 /* ---------- Spiel ---------- */
 .field { position: absolute; inset: 0; }
 .pause-btn { position: absolute; right: calc(var(--anchor-r) + 48px); top: 40px; width: 96px; height: 96px; border-radius: 999px; background: var(--surface); border: 3px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 12px; z-index: 6; }
+[data-focus-side="right"] .pause-btn { left: 48px; right: auto; }
 .pause-btn i { width: 12px; height: 36px; border-radius: 4px; background: var(--ink); display: block; }
 .pause-btn .timer-ring { position: absolute; inset: -9px; pointer-events: none; }
 .pause-btn .timer-ring circle { fill: none; stroke: var(--line-strong); stroke-width: 4; transform: rotate(-90deg); transform-origin: center; }
@@ -169,7 +182,7 @@ button { font: inherit; color: inherit; border: none; background: none; padding:
 .target.hint svg { animation: softPulse 1.6s ease-in-out infinite; }
 .target.dim { color: var(--muted); }
 .counter { position: absolute; top: 32px; height: 104px; border-radius: 52px; background: var(--surface); border: 3px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 16px; font-size: 44px; font-weight: 700; color: var(--ink); z-index: 4; }
-.guide { position: absolute; left: var(--anchor-l); right: var(--anchor-r); height: 6px; background: repeating-linear-gradient(90deg, var(--yellow) 0 24px, transparent 24px 44px); pointer-events: none; }
+.guide { position: absolute; left: var(--anchor-l); right: var(--anchor-r); height: 8px; background: repeating-linear-gradient(90deg, var(--guide-color) 0 26px, transparent 26px 46px); pointer-events: none; }
 .card { position: absolute; border-radius: 24px; background: var(--card-back); border: 3px solid var(--card-back-line); display: flex; align-items: center; justify-content: center; color: var(--ink); transition: background .2s, border-color .2s; }
 .card.open { background: var(--surface); border: 4px solid var(--ink); }
 .card.matched { background: var(--green-soft); border: 5px solid var(--green); color: var(--green); }
