@@ -11,6 +11,8 @@ export default function paare(R) {
   let board = null;
   let pairs = 0, memErrors = 0, mismatches = 0;
   let ending = false;
+  let boardsDone = 0;
+  const maxBoards = R.cap('maxBoards');
 
   // Raster mit Reserve-Feldern und Versatz: jedes Mal andere Positionen, Verteilung nach Fokus-Seite
   function layout(nCards, w, h) {
@@ -35,7 +37,7 @@ export default function paare(R) {
 
   function newBoard() {
     if (board) board.cards.forEach(c => c.el.remove());
-    if (R.timeUp) return R.end();
+    if (R.timeUp || (maxBoards && boardsDone >= maxBoards)) return R.end();
     const n = R.p('pairs');
     const w = Math.round(210 - (n - 3) * 14), h = Math.round(w * (1.24 - (n - 3) * 0.02));
     const boost = 1 + R.helpBoost() * 0.4;
@@ -82,7 +84,7 @@ export default function paare(R) {
       hitSound();
       pairs++;
       board.open = [];
-      if (--board.left === 0) { board.busy = true; R.after(1000, newBoard); }
+      if (--board.left === 0) { boardsDone++; board.busy = true; R.after(1000, newBoard); }
     } else {
       mismatches++;
       // Gedächtnisfehler nur, wenn der Partner der ersten Karte schon einmal zu sehen war

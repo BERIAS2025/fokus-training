@@ -70,8 +70,10 @@ export default function folge(R) {
     R.after(ms, () => { pad.el.classList.remove('lit'); pad.el.style.boxShadow = pad.baseShadow; });
   }
 
+  const maxSeq = R.cap('maxSequences');
+
   function newSequence() {
-    if (R.timeUp || endAfter) return R.end();
+    if (R.timeUp || endAfter || (maxSeq && finished >= maxSeq)) return R.end();
     const len = R.p('length');
     const side = focusSide();
     const focusPads = side === 'none' ? [] : pads.filter(p => R.isFocusX(p.x));
