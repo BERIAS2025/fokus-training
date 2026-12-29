@@ -1,5 +1,5 @@
 // Gemeinsame Spiellogik: Spielzeit, Messung, Hinweise, Zufall nach Regeln
-import { state, cfg, lv } from '../state.js';
+import { state, cfg, lv, focusSide, anchorActive, sideHelpActive } from '../state.js';
 import { unit } from '../flow.js';
 import { toStage } from '../ui.js';
 
@@ -9,31 +9,49 @@ export const pick = a => a[Math.floor(Math.random() * a.length)];
 export function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 export const zoneOf = x => x < W / 3 ? 'L' : x < W * 2 / 3 ? 'M' : 'R';
 
-// Spielfeld rechts vom Anker
+// Spielfeld neben dem Anker (links, rechts oder ohne Anker)
 export function bounds() {
-  const ax = state.settings.anchorOn ? state.settings.anchorW : 0;
-  return { x0: ax + 40, x1: W - 40, y0: 60, y1: H - 40, mid: (ax + W) / 2 };
+  const side = focusSide();
+  const w = anchorActive() ? state.settings.anchorW : 0;
+  const al = side === 'left' ? w : 0;
+  const ar = side === 'right' ? w : 0;
+  return { x0: al + 40, x1: W - ar - 40, y0: 60, y1: H - 40, mid: (al + (W - ar)) / 2, al, ar };
 }
 
-// Pause-Knopf oben rechts bleibt frei
-const PAUSE_BOX = { x: 1100, y: 0, w: 180, h: 175 };
-function blocked(cx, cy, r, avoid) {
-  return [PAUSE_BOX, ...avoid].some(b => cx + r > b.x && cx - r < b.x + b.w && cy + r > b.y && cy - r < b.y + b.h);
+// Pause-Knopf oben rechts bleibt frei (verschiebt sich bei rechtem Anker mit)
+export function pauseBox() {
+  const ar = (focusSide() === 'right' && anchorActive()) ? state.settings.anchorW : 0;
+  return { x: W - ar - 180, y: 0, w: 180, h: 175 };
+}
+export function blocked(cx, cy, r, avoid = []) {
+  return [pauseBox(), ...avoid].some(b => cx + r > b.x && cx - r < b.x + b.w && cy + r > b.y && cy - r < b.y + b.h);
 }
 
-// Wie viele Ziele links? Links immer mindestens so viele wie rechts,
-// nie zweimal hintereinander dieselbe Verteilung.
+// Wie viele Ziele liegen links? Bei Links-Fokus Mehrheit links, bei Rechts-Fokus Mehrheit rechts,
+// ohne Neglect ausgewogen (50/50). Nie zweimal hintereinander dieselbe Verteilung.
 const lastSplit = {};
 export function leftCount(key, n, share) {
+  const side = focusSide();
+  const pickRange = (lo, hi) => {
+    let val = Math.max(lo, Math.min(hi, Math.round(n * share)));
+    if (hi > lo) {
+      let tries = 0;
+      do { val = lo + Math.floor(Math.random() * (hi - lo + 1)); tries++; } while (val === lastSplit[key] && tries < 10);
+    }
+    lastSplit[key] = val;
+    return val;
+  };
+  if (side === 'none') {
+    const lo = Math.floor(n / 2), hi = Math.ceil(n / 2);
+    if (lo === hi) return lo;
+    const nl = lastSplit[key] === lo ? hi : lo;
+    lastSplit[key] = nl;
+    return nl;
+  }
   const lo = Math.ceil(n / 2);
   const hi = Math.max(lo, Math.min(n, Math.round(n * share) + 1));
-  let nl = Math.max(lo, Math.round(n * share));
-  if (hi > lo) {
-    let tries = 0;
-    do { nl = lo + Math.floor(Math.random() * (hi - lo + 1)); tries++; } while (nl === lastSplit[key] && tries < 10);
-  }
-  lastSplit[key] = nl;
-  return nl;
+  const major = pickRange(lo, hi);
+  return side === 'right' ? n - major : major;
 }
 
 // n Punkte verstreuen, Mindestabstand d, Radius r. Fehlt Platz, wird der freieste Punkt genommen.
@@ -112,15 +130,25 @@ export class Runner {
 
   p(key) { return lv(this.game, key, this.level); }
 
-  // Links-Hilfe: Ziele links größer und heller, sinkt mit steigender Stufe
+  isFocusX(x) {
+    const side = focusSide();
+    if (side === 'left') return x < bounds().mid;
+    if (side === 'right') return x > bounds().mid;
+    return false;
+  }
+
+  // Seiten-Hilfe: Ziele auf der Fokus-Seite größer und heller, sinkt mit steigender Stufe
   helpScale(x) {
-    if (!state.settings.linksHilfe || x >= bounds().mid) return 1;
+    if (!sideHelpActive() || !this.isFocusX(x)) return 1;
     return 1 + cfg().linksHilfe.sizeBoost[this.level - 1];
   }
   helpHalo(x) {
-    if (!state.settings.linksHilfe || x >= bounds().mid) return 'transparent';
+    if (!sideHelpActive() || !this.isFocusX(x)) return 'transparent';
     const a = cfg().linksHilfe.haloAlpha[this.level - 1];
     return a > 0 ? `rgba(var(--help-halo), ${a})` : 'transparent';
+  }
+  helpBoost() {
+    return sideHelpActive() ? cfg().linksHilfe.sizeBoost[this.level - 1] : 0;
   }
 
   start(impl) {
@@ -217,15 +245,15 @@ export class Runner {
     const targets = Z.L.targets + Z.M.targets + Z.R.targets;
     const hits = Z.L.hits + Z.M.hits + Z.R.hits;
     const missed = Z.L.missed + Z.M.missed + Z.R.missed;
-    let rate = this.impl.rate ? this.impl.rate() : (hits + missed ? hits / (hits + missed) : 1);
-    if (!isFinite(rate)) rate = 1;
+    let rate = this.impl.rate ? this.impl.rate(aborted) : (hits + missed ? hits / (hits + missed) : null);
+    if (rate != null && !isFinite(rate)) rate = null;
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
     this.hooks.onEnd({
       ts: now.getTime(),
       date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
       game: this.game, level: this.level, durationMs: Math.round(this.t),
-      targets, hits, missed, hitRate: Math.max(0, Math.min(1, rate)),
+      targets, hits, missed, hitRate: rate == null ? null : Math.max(0, Math.min(1, rate)),
       zones: Z, falseTaps: this.falseTaps, repeats: this.repeats,
       pauses: this.pauses, aborted, taps: this.taps, missedPts: this.missedPts,
       extra: this.impl.extra ? this.impl.extra() : null

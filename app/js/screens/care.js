@@ -1,7 +1,7 @@
 // 7 Pflege-Bereich: Stufen, Plan, Verlauf, Einstellungen. Bedienung über Symbole, Text nur als Zusatz.
 import { register, go, onAct, applyTheme, toast } from '../ui.js';
 import { ICON, gameIcon } from '../icons.js';
-import { state, GAMES, gameName, saveSettings, recommend, masteredLevels, gameRecords, roundSeconds, dailyLimitMin, playedTodaySeconds } from '../state.js';
+import { state, GAMES, gameName, saveSettings, recommend, recommendDetail, masteredLevels, gameRecords, roundSeconds, dailyLimitMin, playedTodaySeconds, focusSide } from '../state.js';
 import { hitSound, unlockAudio } from '../audio.js';
 import { isPersisted, requestPersistence } from '../db.js';
 import { renderHistory } from './history.js';
@@ -49,9 +49,10 @@ register('care', el => {
     const sel = s.levels[g];
     const flag = s.lastPlayed[g];
     const mastered = masteredLevels(g);
-    const rec = recommend(g, sel);
+    const { rec, sideWeak } = recommendDetail(g, sel);
+    const recLabel = sideWeak ? (focusSide() === 'right' ? 'Rechts noch stärken' : 'Links noch stärken') : REC[rec].label;
     const recAt = rec === 'up' ? sel + 1 : rec === 'down' ? sel - 1 : rec === 'hold' ? sel : null;
-    const last7 = gameRecords(g).slice(-7);
+    const last7 = gameRecords(g).filter(r => r.hitRate != null).slice(-7);
     body.innerHTML = `
       <div class="care-nav">
         ${GAMES.map(x => `<button class="${x.id === g ? 'on' : ''}" data-act="game" data-game="${x.id}" aria-label="${x.name}">${gameIcon(x.id, 52)}<span class="rec">${miniRec(recommend(x.id))}</span></button>`).join('')}
@@ -61,7 +62,7 @@ register('care', el => {
           ${gameIcon(g, 56)}
           <div class="name">${gameName(g)}</div>
           <div style="flex:1"></div>
-          <div class="rec-badge ${rec}">${REC[rec].icon()}<span>${REC[rec].label}</span></div>
+          <div class="rec-badge ${rec}">${REC[rec].icon()}<span>${recLabel}</span></div>
         </div>
         <div class="panel">
           <div class="steps">
@@ -121,12 +122,24 @@ register('care', el => {
 
   // ---------- Einstellungen ----------
   function settings(body) {
+    const side = focusSide();
+    const hasSide = side !== 'none';
+    const sideIcon = side === 'right' ? 'right' : 'left';
+    const anchorLbl = side === 'right' ? 'Anker rechts' : side === 'left' ? 'Anker links' : 'Anker';
+    const anchorSub = hasSide ? '' : 'Nur bei Links- oder Rechts-Fokus';
+    const helpLbl = side === 'right' ? 'Rechts-Hilfe' : side === 'left' ? 'Links-Hilfe' : 'Seiten-Hilfe';
+    const helpSub = side === 'right' ? 'Ziele rechts größer und heller' : side === 'left' ? 'Ziele links größer und heller' : 'Nur bei Links- oder Rechts-Fokus';
     body.innerHTML = `
       <div class="care-main">
         <div class="set-grid">
-          ${toggle('anchorOn', ICON.anchor(32), 'Anker links', s.anchorOn)}
-          ${seg('anchorW', ICON.anchor(32), 'Ankerbreite', [[80, bars(1)], [112, bars(2)], [136, bars(3)]], s.anchorW)}
-          ${toggle('linksHilfe', ICON.leftHelp(36), 'Links-Hilfe', s.linksHilfe, 'Ziele links größer und heller')}
+          ${seg('focusSide', ICON.focusMode(side, 32), 'Fokus-Seite', [
+            ['left', `${ICON.focusMode('left', 26)}<span>Links</span>`],
+            ['none', `${ICON.focusMode('none', 26)}<span>Mitte</span>`],
+            ['right', `${ICON.focusMode('right', 26)}<span>Rechts</span>`]
+          ], side, 'Links / Rechts bei Neglect · Mitte für allgemeines Fokus-Training', 'full')}
+          ${toggle('anchorOn', ICON.anchor(32, sideIcon), anchorLbl, s.anchorOn, anchorSub, !hasSide)}
+          ${seg('anchorW', ICON.anchor(32, sideIcon), 'Ankerbreite', [[80, bars(1, sideIcon)], [112, bars(2, sideIcon)], [136, bars(3, sideIcon)]], s.anchorW, '', !hasSide || !s.anchorOn ? 'dimmed' : '')}
+          ${toggle('linksHilfe', ICON.leftHelp(36, sideIcon), helpLbl, s.linksHilfe, helpSub, !hasSide)}
           ${stepper('volume', s.volume > 0 ? ICON.speaker(36) : ICON.speakerOff(36), 'Lautstärke', `${Math.round(s.volume * 10)}`, '')}
           ${toggle('speech', ICON.voice(32), 'Sprachausgabe', s.speech, 'Ansagen und Lob')}
           ${seg('theme', ICON.sun(32), 'Helligkeit', [['light', ICON.sun(30)], ['dark', ICON.moon(28)]], s.theme)}
@@ -145,14 +158,22 @@ register('care', el => {
     const f = body.querySelector('[data-file]');
     f.addEventListener('change', async () => {
       if (!f.files[0]) return;
-      try { const n = await importBackup(f.files[0]); toast(`${n} Einheiten übernommen`); render(); } catch (e) { toast('Datei nicht lesbar'); }
+      try {
+        const res = await importBackup(f.files[0]);
+        applyTheme();
+        toast(res.settingsRestored ? `${res.added} Einheiten & Einstellungen übernommen` : `${res.added} Einheiten übernommen`);
+        go('care');
+      } catch (e) { toast('Datei nicht lesbar'); }
     });
   }
 
-  const bars = n => `<svg width="${12 + n * 10}" height="32" viewBox="0 0 ${12 + n * 10} 32"><rect width="${n * 10}" height="32" rx="3" fill="var(--orange)"/></svg>`;
-  const toggle = (key, ic, label, on, sub = '') => `<div class="set-item"><div class="ic">${ic}</div><div class="lbl">${label}${sub ? `<small>${sub}</small>` : ''}</div><button class="switch ${on ? 'on' : ''}" data-act="toggle" data-key="${key}" aria-pressed="${on}"></button></div>`;
+  const bars = (n, side = 'left') => {
+    const w = 12 + n * 10, bw = n * 10, x = side === 'right' ? w - bw : 0;
+    return `<svg width="${w}" height="32" viewBox="0 0 ${w} 32"><rect x="${x}" width="${bw}" height="32" rx="3" fill="var(--orange)"/></svg>`;
+  };
+  const toggle = (key, ic, label, on, sub = '', disabled = false) => `<div class="set-item ${disabled ? 'dimmed' : ''}"><div class="ic">${ic}</div><div class="lbl">${label}${sub ? `<small>${sub}</small>` : ''}</div><button class="switch ${on ? 'on' : ''}" data-act="toggle" data-key="${key}" aria-pressed="${on}" ${disabled ? 'disabled' : ''}></button></div>`;
   const stepper = (key, ic, label, val, sub) => `<div class="set-item"><div class="ic">${ic}</div><div class="lbl">${label}${sub ? `<small>${sub}</small>` : ''}</div><div class="stepper"><button data-act="step" data-key="${key}" data-d="-1">${ICON.minus(32)}</button><div class="val">${val}</div><button data-act="step" data-key="${key}" data-d="1">${ICON.plus(32)}</button></div></div>`;
-  const seg = (key, ic, label, opts, cur) => `<div class="set-item"><div class="ic">${ic}</div><div class="lbl">${label}</div><div class="seg">${opts.map(([v, l]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-act="seg" data-key="${key}" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+  const seg = (key, ic, label, opts, cur, sub = '', extraCls = '') => `<div class="set-item ${extraCls}"><div class="ic">${ic}</div><div class="lbl">${label}${sub ? `<small>${sub}</small>` : ''}</div><div class="seg">${opts.map(([v, l]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-act="seg" data-key="${key}" data-v="${v}" ${extraCls.includes('dimmed') ? 'disabled' : ''}>${l}</button>`).join('')}</div></div>`;
 
   const commit = () => { saveSettings(); applyTheme(); render(); };
 

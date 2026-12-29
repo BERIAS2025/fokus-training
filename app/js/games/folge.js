@@ -2,6 +2,7 @@
 // Farbfelder leuchten mit Ton nacheinander auf, Conny tippt die Folge nach.
 // Jedes Feld hat Farbe UND Form, die Farbe ist nie die einzige Information.
 import { shape } from '../icons.js';
+import { focusSide } from '../state.js';
 import { scatter, shuffle, bounds, tap, leftCount } from './common.js';
 import { hitSound, padSound } from '../audio.js';
 
@@ -22,12 +23,13 @@ export default function folge(R) {
   function build() {
     const n = R.p('fields');
     const b = bounds();
+    const side = focusSide();
     const s = n === 4 ? 230 : n === 5 ? 200 : 170;
     let pts;
     if (R.p('scattered')) {
       pts = scatter(n, s / 2 + 12, s + 60, leftCount('folge', n, 0.5), { y0: 170, y1: 780 });
     } else {
-      const cx = b.mid - 30, gap = 40;
+      const cx = b.mid + (side === 'left' ? -20 : side === 'right' ? 20 : 0), gap = 40;
       const rowsDef = n === 4 ? [2, 2] : n === 5 ? [3, 2] : [3, 3];
       const top = 160 + (620 - (rowsDef.length * s + gap)) / 2;
       pts = [];
@@ -39,12 +41,14 @@ export default function folge(R) {
     const colors = shuffle(PADS.slice(0, n).map((c, i) => ({ c, i })));
     pads = pts.map((p, k) => {
       const { c, i } = colors[k];
+      const halo = R.helpHalo(p.x);
+      const baseShadow = halo !== 'transparent' ? `0 0 0 8px ${halo}` : '';
       const el = document.createElement('div');
       el.className = 'pad waiting';
-      el.style.cssText = `left:${p.x - s / 2}px;top:${p.y - s / 2}px;width:${s}px;height:${s}px;background:${c[0]};color:${c[2]}`;
+      el.style.cssText = `left:${p.x - s / 2}px;top:${p.y - s / 2}px;width:${s}px;height:${s}px;background:${c[0]};color:${c[2]};${baseShadow ? `box-shadow:${baseShadow};` : ''}`;
       el.innerHTML = shape(c[1], Math.round(s * 0.42));
       R.field.appendChild(el);
-      const pad = { el, x: p.x, y: p.y, note: i, color: c[0] };
+      const pad = { el, x: p.x, y: p.y, note: i, color: c[0], baseShadow };
       tap(el, () => onTap(pad));
       return pad;
     });
@@ -63,17 +67,23 @@ export default function folge(R) {
     pad.el.classList.add('lit');
     pad.el.style.boxShadow = `0 0 0 10px ${pad.color}, 0 0 60px 20px rgba(255,236,180,.9)`;
     padSound(pad.note);
-    R.after(ms, () => { pad.el.classList.remove('lit'); pad.el.style.boxShadow = ''; });
+    R.after(ms, () => { pad.el.classList.remove('lit'); pad.el.style.boxShadow = pad.baseShadow; });
   }
 
   function newSequence() {
     if (R.timeUp || endAfter) return R.end();
     const len = R.p('length');
-    // Start der Folge wechselt, das erste Feld liegt oft links
+    const side = focusSide();
+    const focusPads = side === 'none' ? [] : pads.filter(p => R.isFocusX(p.x));
+    // Start der Folge wechselt; bei Links-/Rechts-Fokus startet die Folge bevorzugt auf der Fokus-Seite
     seq = [];
     for (let i = 0; i < len; i++) {
-      let p;
-      do { p = pads[Math.floor(Math.random() * pads.length)]; } while (seq.length && p === seq[seq.length - 1] || (i === 0 && pads.indexOf(p) === lastFirst && pads.length > 2));
+      const pool = (i === 0 && focusPads.length && Math.random() < 0.7) ? focusPads : pads;
+      let p, tries = 0;
+      do {
+        p = pool[Math.floor(Math.random() * pool.length)];
+        tries++;
+      } while (tries < 20 && ((seq.length && p === seq[seq.length - 1]) || (i === 0 && pads.indexOf(p) === lastFirst && pool.length > 1)));
       seq.push(p);
     }
     lastFirst = pads.indexOf(seq[0]);
@@ -136,7 +146,7 @@ export default function folge(R) {
     unhint() { pads.forEach(p => p.el.classList.remove('hint')); },
     onTimeUp() { if (sequences === finished) R.end(); else endAfter = true; },
     finish() { pads.forEach(p => p.el.remove()); if (dots) dots.remove(); },
-    rate: () => finished ? correct / finished : 1,
+    rate: () => finished ? correct / finished : null,
     extra: () => ({ sequences: finished, correct })
   };
 }

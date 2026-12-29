@@ -1,5 +1,5 @@
 // Ablauf einer Einheit: Start > Müdigkeit > Spiele > Ergebnis > Müdigkeit > Start
-import { state, planQueue, addRecord, updateRecord, recommend, cfg, saveSettings } from './state.js';
+import { state, planQueue, addRecord, updateRecord, recommend, cfg, saveSettings, focusSide, anchorActive, sideHelpActive } from './state.js';
 import { go } from './ui.js';
 import { chooseTarget } from './screens/intro.js';
 
@@ -56,10 +56,11 @@ export async function roundDone(rec) {
   Object.assign(rec, {
     unit: unit.id, mode: unit.mode, short: unit.short,
     fatigueBefore: unit.fatigueBefore, fatigueAfter: null,
-    linksHilfe: state.settings.linksHilfe, anchorOn: state.settings.anchorOn, anchorW: state.settings.anchorW
+    focusSide: focusSide(),
+    linksHilfe: sideHelpActive(), anchorOn: anchorActive(), anchorW: anchorActive() ? state.settings.anchorW : 0
   });
   try { await addRecord(rec); } catch (e) { state.records.push(rec); }
-  if (!unit.short) {
+  if (!unit.short && !rec.aborted) {
     state.settings.lastPlayed[rec.game] = rec.level;
     saveSettings();
   }

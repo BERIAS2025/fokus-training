@@ -1,6 +1,6 @@
 # Fokus-Training
 
-Tablet-App (PWA) für tägliches Fokus-Training bei linksseitigem Neglect. Läuft nach der Installation komplett offline, alle Daten bleiben auf dem Tablet. Kein Medizinprodukt, ersetzt keine Therapie.
+Tablet-App (PWA) für tägliches Fokus-Training nach einem Schlaganfall – konfigurierbar für **linksseitigen Neglect**, **rechtsseitigen Neglect** oder **allgemeines Fokus-Training ohne Neglect** (Pflege-Bereich > Einstellungen > Fokus-Seite). Läuft nach der Installation komplett offline, alle Daten bleiben auf dem Tablet. Kein Medizinprodukt, ersetzt keine Therapie.
 
 Ziel-Gerät: Samsung Galaxy Tab A11+, Chrome, Querformat. Layout ist auf 1280 × 800 dp gebaut und skaliert auf jede Bildschirmgröße.
 
@@ -14,7 +14,7 @@ Ziel-Gerät: Samsung Galaxy Tab A11+, Chrome, Querformat. Layout ist auf 1280 ×
 **Beenden:** X oben rechts. Die App versucht sich zu schließen; klappt das nicht, zeigt sie den Hinweis auf den Home-Knopf des Tablets.
 5. Pflege-Bereich (Zahnrad oben rechts 3 Sekunden halten) > Einstellungen > **Speicher** antippen, damit Android die Daten nie löscht.
 
-**Updates:** Jeder Push auf `main` wird automatisch veröffentlicht. Das Tablet holt das Update beim nächsten Start mit Internet und wendet es an, sobald Conny auf dem Startbildschirm ist (nie mitten im Spiel).
+**Updates:** Jeder Push auf `main` wird automatisch veröffentlicht. Das Tablet holt das Update beim nächsten Start mit Internet und wendet es an, sobald der Start- oder Ruhebildschirm sichtbar ist (nie mitten im Spiel).
 
 ## Aufbau
 
@@ -22,9 +22,9 @@ Ziel-Gerät: Samsung Galaxy Tab A11+, Chrome, Querformat. Layout ist auf 1280 ×
 | --- | --- |
 | `app/config.json` | **Alle Stufenwerte und Zeiten.** Einzige Datei, die Therapeuten anpassen müssen. |
 | `app/js/games/` | Die sechs Spiele, `common.js` (Spielzeit, Messung, Zufallsregeln), `board.js` (Such-Bretter) |
-| `app/js/screens/` | Bildschirme: `basic.js` (Start, Müdigkeit, Ergebnis, Ruhebild), `game.js` (Spiel + Pause), `care.js` (Pflege-Bereich), `history.js` (Therapeuten-Verlauf) |
-| `app/js/state.js` | Einstellungen, Tagesplan, Empfehlungs-Regel |
-| `app/js/export.js` | CSV, Sicherung (JSON), PDF-Bericht über die Druckansicht |
+| `app/js/screens/` | Bildschirme: `basic.js` (Start, Müdigkeit, Ergebnis, Ruhebild), `game.js` (Spiel + Pause), `intro.js` (Spielerklärung), `care.js` (Pflege-Bereich), `history.js` (Therapeuten-Verlauf) |
+| `app/js/state.js` | Einstellungen (`focusSide`: `left` / `none` / `right`), Tagesplan, Empfehlungs-Regel |
+| `app/js/export.js` | CSV, Sicherung & Wiederherstellung (JSON inkl. Einstellungen), PDF-Bericht über die Druckansicht |
 | `app/sw.js` | Offline-Cache. Neue Dateien hier eintragen (`node tools/check-precache.cjs` prüft das). |
 | `design/` | Original-Design aus Claude Design und das Handover |
 
@@ -33,14 +33,14 @@ Vanilla JavaScript ohne Build-Schritt, keine Abhängigkeiten, keine Drittanbiete
 ## Daten
 
 - Gespeichert in IndexedDB auf dem Tablet. Kein Konto, kein Server, keine Übertragung.
-- Pro Runde: Datum, Spiel, Stufe, Dauer, Trefferquote gesamt und je Bildschirmdrittel, verpasste Ziele, Reaktionszeiten, Fehltreffer, Müdigkeit vorher/nachher, Pausen, Abbrüche, Links-Hilfe, Anker.
-- Export im Pflege-Bereich: Verlauf > **CSV** oder **Bericht** (Drucken > Als PDF speichern). Einstellungen > **Sicherung** speichert alles als JSON (auch zum Umzug auf ein neues Tablet).
+- Pro Runde: Datum, Spiel, Stufe, Dauer, Trefferquote gesamt und je Bildschirmdrittel, verpasste Ziele, Reaktionszeiten, Fehltreffer, Müdigkeit vorher/nachher, Pausen, Abbrüche, Fokus-Seite, Seiten-Hilfe, Anker.
+- Export im Pflege-Bereich: Verlauf > **CSV** oder **Bericht** (Drucken > Als PDF speichern). Einstellungen > **Sicherung** speichert Daten und Einstellungen als JSON (auch zum Umzug auf ein neues Tablet).
 
 ## Empfehlungs-Regel
 
-Letzte 3 Runden eines Spiels auf der eingestellten Stufe:
+Letzte 3 abgeschlossene Runden eines Spiels auf der eingestellten Stufe:
 
-- Trefferquote ≥ 85 % und Müdigkeit nachher höchstens „mittel“: grüner Pfeil hoch
+- Trefferquote ≥ 85 %, Fokus-Seite (bei Links-/Rechts-Neglect) ≥ 80 % und Müdigkeit nachher höchstens „mittel“: grüner Pfeil hoch
 - Trefferquote < 60 % oder zweimal „müde“: blauer Pfeil runter
 - sonst: gelb, Stufe halten
 

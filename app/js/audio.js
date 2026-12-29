@@ -46,15 +46,24 @@ export const padSound = i => bell(PAD_NOTES[i % PAD_NOTES.length], 0, 0.7, 0.3);
 export const softTick = () => bell(880, 0, 0.25, 0.12);
 
 // Sprachausgabe (Deutsch für Ansagen, Italienisch fürs Lob), abschaltbar
+let voices = [];
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const loadVoices = () => { try { voices = speechSynthesis.getVoices(); } catch (e) { voices = []; } };
+  loadVoices();
+  speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+}
+
 export function say(text, lang = 'de-DE') {
   try {
-    if (!state.settings.speech || !('speechSynthesis' in window)) return;
+    const vol = state.settings ? state.settings.volume : 0.8;
+    if (!state.settings.speech || vol <= 0 || !('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
-    const v = speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    const list = voices.length ? voices : speechSynthesis.getVoices();
+    const v = list.find(x => x.lang && x.lang.toLowerCase().startsWith(lang.slice(0, 2)));
     if (v) u.voice = v;
     u.rate = 0.9;
-    u.volume = Math.max(0.1, state.settings.volume);
+    u.volume = vol;
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   } catch (e) { /* ohne Stimme weiter */ }

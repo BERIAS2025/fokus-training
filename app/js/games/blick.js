@@ -1,46 +1,68 @@
 // Spiel 2: Blick folgen (Augenfolgebewegung)
-// Ein Ball wandert von rechts nach links in den Ring. Dort tippt Conny ihn an.
+// Ein Ball wandert in den Ring auf der Zielseite (links, rechts oder im Wechsel). Dort tippt man ihn an.
 import { shape } from '../icons.js';
-import { rnd, bounds, tap } from './common.js';
+import { focusSide } from '../state.js';
+import { rnd, bounds, blocked, tap } from './common.js';
 import { hitSound } from '../audio.js';
 
 export default function blick(R) {
   let trial = null;
   let endAfter = false;
   let lastStartY = null;
+  let trialNum = 0;
 
   function newTrial() {
     if (trial) trial.els.forEach(e => e.remove());
     if (R.timeUp || endAfter) return R.end();
     const b = bounds();
+    const side = focusSide();
+    const toLeft = side === 'left' ? true : side === 'right' ? false : (trialNum % 2 === 0);
+    trialNum++;
+
     const amp = R.p('amplitude'), waves = R.p('waves'), size = R.p('ball');
-    const x0 = 1280 - 70 - size / 2, x1 = b.x0 + 80;
-    const lo = 170 + amp, hi = 690 - amp;
-    // Höhe wechselt von Runde zu Runde
-    let ys;
-    do { ys = rnd(lo, hi); } while (lastStartY != null && Math.abs(ys - lastStartY) < 80 && hi - lo > 160);
+    const ringSize = size * 0.875 + 67;
+    const x0 = toLeft ? (b.x1 - 30 - size / 2) : (b.x0 + 30 + size / 2);
+    const x1 = toLeft ? (b.x0 + 80) : (b.x1 - 80);
+    const dir = toLeft ? -1 : 1;
+    const span = Math.abs(x1 - x0);
+
+    const minY = Math.max(170 + amp, 190 + Math.max(size / 2 + 16, ringSize / 2));
+    const maxY = Math.min(690 - amp, 760 - Math.max(size / 2 + 16, ringSize / 2));
+    const lo = Math.min(minY, maxY), hi = Math.max(minY, maxY);
+
+    let ys, ye, phase, yAt;
+    for (let tries = 0; tries < 40; tries++) {
+      ys = rnd(lo, hi);
+      if (lastStartY != null && Math.abs(ys - lastStartY) < 80 && hi - lo > 160 && tries < 20) continue;
+      ye = R.p('diagonal') ? rnd(lo, hi) : ys;
+      phase = Math.random() < 0.5 ? 1 : -1;
+      yAt = x => {
+        const f = Math.abs(x - x0) / span;
+        return ys + (ye - ys) * f + phase * amp * Math.sin(Math.PI * waves * f);
+      };
+      // Sicherstellen, dass Start, Zielring und Pfad den Pause-Knopf freihalten
+      const clearR = Math.max(size / 2 + 16, ringSize / 2);
+      const hitsPause = blocked(x0, yAt(x0), size / 2 + 16) || blocked(x1, yAt(x1), clearR) ||
+        [0.15, 0.3, 0.7, 0.85].some(f => blocked(x0 + dir * span * f, yAt(x0 + dir * span * f), size / 2 + 16));
+      if (!hitsPause) break;
+    }
     lastStartY = ys;
-    const ye = R.p('diagonal') ? rnd(lo, hi) : ys;
-    const phase = Math.random() < 0.5 ? 1 : -1;
-    const yAt = x => {
-      const f = (x0 - x) / (x0 - x1);
-      return ys + (ye - ys) * f + phase * amp * Math.sin(Math.PI * waves * f);
-    };
 
     const els = [];
     // Pfadpunkte: hinter dem Ball kräftig, vor dem Ball nur auf leichten Stufen
     const dots = [];
-    for (let x = x0 - 40; x > x1 + size * 0.6; x -= 34) {
+    for (let dist = 40; dist < span - size * 0.6; dist += 34) {
+      const x = x0 + dir * dist;
       const d = document.createElement('div');
       d.className = 'dot';
       const ahead = R.p('showPath');
       d.style.cssText = `left:${x - 4}px;top:${yAt(x) - 4}px;width:8px;height:8px;opacity:${ahead ? 0.55 : 0}`;
       R.field.appendChild(d); els.push(d); dots.push({ x, d });
     }
-    const ringSize = size * 0.875 + 67;
     const ring = document.createElement('div');
     ring.className = 'ring-goal';
-    ring.style.cssText = `left:${x1 - ringSize / 2}px;top:${yAt(x1) - ringSize / 2}px;width:${ringSize}px;height:${ringSize}px`;
+    const rHalo = R.helpHalo(x1);
+    ring.style.cssText = `left:${x1 - ringSize / 2}px;top:${yAt(x1) - ringSize / 2}px;width:${ringSize}px;height:${ringSize}px;${rHalo !== 'transparent' ? `background:${rHalo};` : ''}`;
     ring.innerHTML = shape('ring', ringSize);
     R.field.appendChild(ring); els.push(ring);
 
@@ -61,21 +83,35 @@ export default function blick(R) {
     place();
     trial.move = dt => {
       if (trial.arrived) return;
-      trial.x = Math.max(x1, trial.x - R.p('speed') / R.slow * dt / 1000);
+      const step = R.p('speed') / R.slow * dt / 1000;
+      trial.x = toLeft ? Math.max(x1, trial.x - step) : Math.min(x1, trial.x + step);
       trial.y = yAt(trial.x);
-      dots.forEach(o => { if (o.x > trial.x + size * 0.6 && !o.passed) { o.passed = true; o.d.style.cssText += ';width:12px;height:12px;opacity:1;margin:-2px 0 0 -2px'; } });
+      dots.forEach(o => {
+        const passed = toLeft ? (o.x > trial.x + size * 0.6) : (o.x < trial.x - size * 0.6);
+        if (passed && !o.passed) { o.passed = true; o.d.style.cssText += ';width:12px;height:12px;opacity:1;margin:-2px 0 0 -2px'; }
+      });
       place();
-      if (trial.x <= x1) arrive();
+      if (toLeft ? trial.x <= x1 : trial.x >= x1) arrive();
     };
 
     const onTap = () => {
-      if (!trial.arrived || trial.done) return;
+      if (trial.done) return;
+      // Auch kurz vor dem Stillstand im Zielring annehmen (reaktionsfreundlicher)
+      const inRing = trial.arrived || Math.abs(trial.x - x1) <= ringSize * 0.45;
+      if (!inRing) return;
+      if (!trial.arrived) {
+        trial.arrived = true;
+        trial.x = x1; trial.y = yAt(x1);
+        place();
+        trial.tg = R.present(trial.x, trial.y);
+      }
       trial.done = true;
       R.cancel(trial.timer);
-      R.hit(trial.tg);
+      R.hit(trial.tg, trial.tg ? Math.max(0, R.t - trial.tg.shownAt) : 0);
       hitSound();
       ball.classList.add('found');
       ring.classList.remove('hint');
+      ring.style.background = '';
       R.after(900, gap);
     };
     tap(ball, onTap);
@@ -84,6 +120,7 @@ export default function blick(R) {
   }
 
   function arrive() {
+    if (trial.arrived) return;
     trial.arrived = true;
     trial.tg = R.present(trial.x, trial.y);
     const t = trial;

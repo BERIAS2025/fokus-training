@@ -23,7 +23,9 @@ export function lineChart({ series, w = 1000, h = 300, yMax = 1, yFmt = v => Mat
     g += `<text x="${X(t)}" y="${h - 10}" text-anchor="middle">${fmtDay(t)}</text>`;
   }
   markers.forEach(m => {
-    g += `<line x1="${X(m.ts)}" x2="${X(m.ts)}" y1="${pad.t}" y2="${h - pad.b}" stroke="var(--yellow-dark)" stroke-width="2" stroke-dasharray="6 5"/><text x="${X(m.ts) + 4}" y="${pad.t + 14}" style="fill:var(--yellow-dark);font-weight:700">${esc(m.label)}</text>`;
+    const mx = X(m.ts);
+    const right = mx > w - pad.r - 80;
+    g += `<line x1="${mx}" x2="${mx}" y1="${pad.t}" y2="${h - pad.b}" stroke="var(--yellow-dark)" stroke-width="2" stroke-dasharray="6 5"/><text x="${right ? mx - 4 : mx + 4}" y="${pad.t + 14}" text-anchor="${right ? 'end' : 'start'}" style="fill:var(--yellow-dark);font-weight:700">${esc(m.label)}</text>`;
   });
   series.forEach(s => {
     const pts = [...s.points].sort((a, b) => a[0] - b[0]);
