@@ -130,6 +130,13 @@ export class Runner {
 
   p(key) { return lv(this.game, key, this.level); }
 
+  cap(key) {
+    const raw = state.config.games[this.game][key];
+    if (!raw) return 0;
+    const base = Array.isArray(raw) ? raw[Math.max(0, Math.min(7, this.level - 1))] : raw;
+    return unit.short ? Math.max(2, Math.round(base * this.S.shortRoundFactor)) : base;
+  }
+
   isFocusX(x) {
     const side = focusSide();
     if (side === 'left') return x < bounds().mid;
