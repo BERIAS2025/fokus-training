@@ -2,12 +2,12 @@
 import { kv, records } from './db.js';
 
 export const GAMES = [
-  { id: 'sterne', name: 'Sterne suchen', trains: 'Visuelles Absuchen' },
-  { id: 'blick', name: 'Blick folgen', trains: 'Augenfolgebewegung' },
-  { id: 'finden', name: 'Finden und zählen', trains: 'Selektive Aufmerksamkeit' },
-  { id: 'paare', name: 'Paare finden', trains: 'Arbeitsgedächtnis' },
-  { id: 'folge', name: 'Folge merken', trains: 'Sequenzgedächtnis' },
-  { id: 'nur', name: 'Nur dieses', trains: 'Daueraufmerksamkeit' }
+  { id: 'sterne', name: 'Sterne suchen', short: 'Sterne', trains: 'Visuelles Absuchen' },
+  { id: 'blick', name: 'Blick folgen', short: 'Blick', trains: 'Augenfolgebewegung' },
+  { id: 'finden', name: 'Finden und zählen', short: 'Finden', trains: 'Selektive Aufmerksamkeit' },
+  { id: 'paare', name: 'Paare finden', short: 'Paare', trains: 'Arbeitsgedächtnis' },
+  { id: 'folge', name: 'Folge merken', short: 'Folge', trains: 'Sequenzgedächtnis' },
+  { id: 'nur', name: 'Nur dieses', short: 'Nur dieses', trains: 'Daueraufmerksamkeit' }
 ];
 export const gameName = id => (GAMES.find(g => g.id === id) || {}).name || id;
 export const FATIGUE = ['frisch', 'mittel', 'müde'];
@@ -35,6 +35,7 @@ export const state = {
   config: null,
   settings: null,
   records: [],
+  needsSetup: false,
   updateReady: false
 };
 
@@ -54,6 +55,7 @@ export async function loadState() {
   try { s = await kv.get('settings'); } catch (e) { s = null; }
   state.settings = normalizeSettings(s);
   try { state.records = (await records.all()) || []; } catch (e) { state.records = []; }
+  state.needsSetup = !s && state.records.length === 0;
 }
 
 export function saveSettings() {

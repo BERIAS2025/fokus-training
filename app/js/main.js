@@ -16,7 +16,7 @@ async function boot() {
   requestPersistence();
   keepAwake();
   await document.fonts.ready.catch(() => {});
-  go('start');
+  go(state.needsSetup ? 'setup' : 'start');
   // Für Fernwartung und Tests in der Konsole erreichbar
   window.fokus = { state, go };
 }
